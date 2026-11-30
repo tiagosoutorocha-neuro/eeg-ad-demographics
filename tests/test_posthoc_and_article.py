@@ -124,7 +124,9 @@ def test_article_tables_without_outputs(tmp_path):
     labels = [v["label"] for k, v in blocks if k == "table"]
     assert labels == ["Table 1", "Table S12"]          # related work and validity criteria need no outputs
     html = write_html(blocks, tmp_path / "t.html").read_text(encoding="utf-8")
-    assert "Table S12" in html and "C7" in html and "This study" in html
+    assert "Table S12" in html and "C7" in html and "status" in html.lower() and "where in the article" in html.lower()
+    s12 = next(v["df"] for k, v in blocks if k == "table" and v["label"] == "Table S12")
+    assert list(s12["criterion"]) == [f"C{i}" for i in range(1, 8)] and s12["status"].eq("Yes").all()
     pytest.importorskip("docx")
     assert write_docx(blocks, tmp_path / "t.docx").stat().st_size > 5000
 

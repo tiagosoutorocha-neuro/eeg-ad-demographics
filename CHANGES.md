@@ -1,5 +1,16 @@
 # Changes
 
+## 1.3.1 — 2026-11-30
+
+Table S12 only; no analysis and no result changes.
+
+- Table S12 now follows the reporting checklist of the ds004504 benchmark review (Miltiadous et al., 2026): one
+  abridged question per validity criterion (C1–C7), its status, how this study answers it and where in the article.
+  It adds what the checklist asks and the old table did not state: class weights from the training labels of each
+  fold (C2), what one input sample is and the number of epochs per participant (C3), the absence of inner validation
+  and the place of stage 2 (C5), aggregation only after prediction (C6) and the exact number of folds (C7). The
+  numbers of folds and epochs are filled from the outputs.
+
 ## 1.3.0 — 2026-11-30
 
 Additions only: no pre-specified analysis is changed and no result moves (the analysis plan, hash

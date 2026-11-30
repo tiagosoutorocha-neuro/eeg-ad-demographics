@@ -54,28 +54,56 @@ def _feature(f):
 
 
 # ---- the tables -----------------------------------------------------------------------------------------------------
+# Reporting checklist of the ds004504 benchmark review (Miltiadous et al., 2026): one question per validity criterion,
+# abridged. Status and location of each answer in this article; numbers filled from the outputs by validity_checklist.
 C1_C7 = [
-    ("C1", "Subject-level independence of the outer evaluation",
-     "Leave-one-subject-out within each cohort; transport between cohorts trains on one cohort only", "Methods; nb 02, 05"),
-    ("C2", "Fully nested pipeline (no data-driven step outside the training folds)",
-     "No feature or channel selection and no tuning: features, channels and hyperparameters fixed in the plan (their "
-     "sensitivity is shown post hoc in Table S11); RMS normalisation within each recording. Secondary RQ3 analysis "
-     "standardises features within each cohort without labels (declared)", "Methods; analysis plan"),
-    ("C3", "Segmentation and unit of analysis",
-     "Non-overlapping 4-s epochs; training at the epoch level; subject P(AD) = mean over epochs; all epochs used",
-     "Methods; Table 2"),
-    ("C4", "Transparency of the preprocessing",
-     "What each data provider did and what this study applied are listed side by side (Table 2): 19 channels of the "
-     "10-20 system (BioSemi correspondence in Table S1 and Fig. S1); 0.5-45 Hz FIR; Greek data low-passed at 40 Hz "
-     "(Butterworth, order 8) like the distributed BrainLat; average reference; no epoch rejection",
-     "Methods; Table 2"),
-    ("C5", "Reproducibility of the validation protocol",
-     "Analysis plan frozen before the Greek diagnoses were read; code, seeds and settings public; full re-run "
-     "reproduced all 546 key numbers", "Methods; code availability"),
-    ("C6", "Within-subject structure exploited", "Epochs kept as separate training samples", "Methods"),
-    ("C7", "Robust outer evaluation", "Leave-one-subject-out (every participant held out once) plus external transport",
-     "Methods"),
+    ("C1", "Outer evaluation with complete subject-level separation of training and test data?",
+     "Leave-one-subject-out within each cohort; RQ3 trains on one cohort and tests on the other",
+     "Methods (EEG classifier; Transportability)"),
+    ("C2", "All data-driven steps (feature/channel selection, normalisation, dimensionality reduction, tuning, class "
+           "balancing) only within the training data of each outer fold?",
+     "No feature or channel selection, no dimensionality reduction and no tuning: features, channels and "
+     "hyperparameters fixed in the analysis plan (sensitivity post hoc, Table S11). Class weights from the training "
+     "labels of each fold; scaling fitted on the training epochs of each fold; RMS normalisation within each "
+     "recording. Declared exception: the secondary RQ3 analysis standardises features within each cohort without "
+     "labels", "Methods (EEG classifier); analysis plan"),
+    ("C3", "Segmentation (epoch length, overlap), what one input sample is, and epochs per subject?",
+     "Non-overlapping 4-s epochs; one input sample = one epoch (11 features from 19 channels); all epochs used "
+     "except those with invalid (NaN or infinite) features, with no artefact rejection and no cap{epochs}", "Methods (Features); Table 1; Table 2"),
+    ("C4", "Full preprocessing: filtering, artefact handling, referencing, channel inclusion/exclusion?",
+     "What each data provider did and what this study applied, side by side: ICA (both cohorts) and ASR (Greek) by "
+     "the providers; 0.5-45 Hz FIR; Greek data low-passed at 40 Hz (Butterworth, order 8) like the distributed "
+     "BrainLat; average reference; 19 channels of the 10-20 system (BioSemi correspondence in Table S1, Fig. S1)",
+     "Methods (Preprocessing); Table 2"),
+    ("C5", "Validation protocol reconstructible: outer evaluation, inner validation and subject grouping?",
+     "Outer: leave-one-subject-out grouped by participant. Inner: none, because nothing is tuned. Stage 2: "
+     "leave-one-out logistic regression on the out-of-fold scores (Fig. 2). Plan frozen before the Greek diagnoses "
+     "were read; code, seeds and settings public; a full re-run reproduced all key numbers",
+     "Methods (EEG classifier; Incremental value); Fig. 2; code availability"),
+    ("C6", "Multiple observations per subject kept as separate samples or aggregated before learning?",
+     "Kept as separate samples for training and prediction; a participant's P(AD) is the mean of their epoch "
+     "predictions, taken after prediction", "Methods (EEG classifier); Fig. 2"),
+    ("C7", "Multi-fold or repeated subject-level resampling, with the exact number of folds or repetitions?",
+     "Leave-one-subject-out: one fold per participant{folds}; plus external transport between cohorts",
+     "Methods (EEG classifier)"),
 ]
+
+
+def validity_checklist(out: Path) -> pd.DataFrame:
+    """Table S12: the checklist of the benchmark review with status, answer and location. The numbers of folds and of
+    epochs per participant come from the outputs when they exist."""
+    folds, epochs = "", ""
+    n = {c: out / "predictions" / f"oof_{c}_RF_11.csv" for c in ("BrainLat", "Greek")}
+    if all(p.exists() for p in n.values()):
+        nb, ng = (len(pd.read_csv(p)) for p in n.values())
+        folds = f" ({nb} folds in BrainLat, {ng} in the Greek cohort)"
+    fb, fg = out / "derived" / "brainlat_subjects.csv", out / "derived" / "greek_subjects.csv"
+    if fb.exists() and fg.exists():
+        eb, eg = (_median_iqr(pd.read_csv(p).epochs_used, 0) for p in (fb, fg))
+        epochs = f"; epochs per participant, median [IQR]: {eb} in BrainLat, {eg} in the Greek cohort"
+    rows = [(c, q, "Yes", a.format(folds=folds, epochs=epochs), w) for c, q, a, w in C1_C7]
+    return pd.DataFrame(rows, columns=["criterion", "checklist question (abridged)", "status", "how this study answers",
+                                       "where in the article"])
 
 # What the data providers did, from their data descriptors (Prado et al., 2023, Sci Data 10:889; Miltiadous et al.,
 # 2023, Data 8:95). Checked against the papers on 2026-11-25.
@@ -367,12 +395,14 @@ def build_blocks(out: Path, ctx_info: dict) -> list:
                        "note": note_file.read_text(encoding="utf-8") if note_file.exists() else ""}))
     else:
         add(("warning", "Table S11 (hyperparameters) is missing: run notebook 10."))
-    add(("table", {"label": "Table S12", "caption": "Validity criteria of the AHEPA benchmark (Miltiadous et al., "
-                                                     "2026) and how this study meets them.",
-                   "df": pd.DataFrame(C1_C7, columns=["criterion", "requirement", "this study", "where"]),
-                   "note": "All seven criteria are met by the EEG classifier (stage 1; validity tier 1). They do not "
-                           "cover stage 2: its leave-one-out AUCs use scores from forests that included the left-out "
-                           "participant, so they are descriptive (checked post hoc in Table S13)."}))
+    add(("table", {"label": "Table S12", "caption": "Reporting checklist of the ds004504 benchmark review "
+                                                     "(Miltiadous et al., 2026): status and where each item is "
+                                                     "answered.",
+                   "df": validity_checklist(out), "landscape": True,
+                   "note": "Questions abridged from the checklist of the review, one per validity criterion (C1-C7). "
+                           "All seven are met by the EEG classifier (stage 1), which places it in validity tier 1. "
+                           "They do not cover stage 2: its leave-one-out AUCs use scores from forests that included "
+                           "the left-out participant, so they are descriptive (checked post hoc in Table S13)."}))
     ind = out / "post_hoc" / "independent_score_table.csv"
     if ind.exists():
         t = pd.read_csv(ind, encoding="utf-8-sig", dtype=str, keep_default_na=False)
