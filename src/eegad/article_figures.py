@@ -1,4 +1,4 @@
-"""Article figures, one per research question (notebook 12). They only read files already in outputs/.
+"""Article figures, one per research question (notebook 13). They only read files already in outputs/.
 (Fig. 1, study design: design_figure.py; Fig. 2, late fusion: fusion_figure.py; Fig. 4, ROC curves: figures.py)
 
 Fig. 5  RQ1  incremental value: odds ratios + null-bootstrap distributions

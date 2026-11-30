@@ -1,5 +1,29 @@
 # Changes
 
+## 1.3.0 — 2026-11-30
+
+Additions only: no pre-specified analysis is changed and no result moves (the analysis plan, hash
+`d694ec84c0e48616`, amendments 1 and 2 and the 546 key numbers compared by notebook 08 are unchanged).
+
+**Post hoc amendment 3 — gain in AUC with an EEG score that never saw the participants (notebook 12)**
+- Decided on 2026-11-30, after all results were seen, while checking the pipeline against the validity criteria of
+  the AHEPA review (Miltiadous et al., 2026). The EEG classifier meets all seven criteria (Table S12). Stage 2 is not
+  covered by them, and it has a known weakness: when the planned gain in AUC (notebook 03) leaves one participant out
+  of the logistic model, the other participants' EEG scores come from leave-one-subject-out forests whose training
+  included that participant. The tests of RQ1 are not affected, because the null bootstrap re-runs both stages.
+- The amendment recomputes the gain with the score of the frozen model trained on the other cohort (notebook 05),
+  which never saw any participant of the target cohort. Every model is evaluated on the same participants, and the
+  planned model must reproduce notebook 03. No model is trained.
+- Written in `config/post_hoc_plan_3.json` and frozen in `outputs/post_hoc/` on its first run, like amendments 1 and
+  2. It writes only to `outputs/post_hoc/`: Table S13 (aggregated), its note, `independent_score.json` and the
+  participant-level predictions, which stay local. It records no key number.
+- Notebook renumbering: the new amendment is notebook 12, so the article notebook becomes notebook 13 and still runs
+  last. References in the README, tests, CI and docstrings follow.
+- Table S12 (validity criteria): the note now says that the criteria cover the EEG classifier (stage 1), and points
+  to Table S13 for stage 2. Table S13 is added to `article_tables.docx`, and `post_hoc_plan_3.json` to
+  `article/supplementary_files/`.
+- `CITATION.cff`: `cff-version` back to 1.2.0 (it is the version of the citation format, not of this software).
+
 ## 1.2.1 — 2026-11-27
 
 - Fig. 2: the subscripts of β₀–β₃ are drawn with matplotlib mathtext; Arial (Windows) has no subscript digits and

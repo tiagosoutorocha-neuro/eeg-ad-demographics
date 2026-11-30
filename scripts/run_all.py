@@ -2,7 +2,7 @@
 
     python scripts/run_all.py                 # 00 -> 12
     python scripts/run_all.py --from 03       # 03 -> 12 (earlier notebooks must have run once)
-    python scripts/run_all.py --from 09       # only the post hoc amendments (09-11) and the article (12)
+    python scripts/run_all.py --from 09       # only the post hoc amendments (09-12) and the article (13)
     python scripts/run_all.py --to 01         # 00 -> 01
     python scripts/run_all.py --quick         # quick test mode (never for results)
 

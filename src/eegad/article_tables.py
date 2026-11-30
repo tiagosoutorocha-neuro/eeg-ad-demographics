@@ -370,7 +370,17 @@ def build_blocks(out: Path, ctx_info: dict) -> list:
     add(("table", {"label": "Table S12", "caption": "Validity criteria of the AHEPA benchmark (Miltiadous et al., "
                                                      "2026) and how this study meets them.",
                    "df": pd.DataFrame(C1_C7, columns=["criterion", "requirement", "this study", "where"]),
-                   "note": "All seven criteria are met (validity tier 1)."}))
+                   "note": "All seven criteria are met by the EEG classifier (stage 1; validity tier 1). They do not "
+                           "cover stage 2: its leave-one-out AUCs use scores from forests that included the left-out "
+                           "participant, so they are descriptive (checked post hoc in Table S13)."}))
+    ind = out / "post_hoc" / "independent_score_table.csv"
+    if ind.exists():
+        t = pd.read_csv(ind, encoding="utf-8-sig", dtype=str, keep_default_na=False)
+        note_file = out / "post_hoc" / "independent_score_note.txt"
+        add(("table", {"label": "Table S13", "caption": "Post hoc: gain in AUC over the demographics with an EEG score "
+                                                         "that never saw the participants.", "df": _blank(t),
+                       "landscape": True,
+                       "note": note_file.read_text(encoding="utf-8") if note_file.exists() else ""}))
     tri = _read(out, "TRIPOD_AI_checklist.csv")
     if tri is not None:
         cols = [c for c in tri.columns if c in ("section", "item", "item summary (TRIPOD+AI)",

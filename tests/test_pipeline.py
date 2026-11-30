@@ -1,4 +1,4 @@
-"""End-to-end run of notebooks 00-12 on small synthetic data, in quick test mode (a few minutes)."""
+"""End-to-end run of notebooks 00-13 on small synthetic data, in quick test mode (a few minutes)."""
 import json
 import os
 import subprocess
@@ -25,18 +25,20 @@ def test_whole_pipeline_on_synthetic_data(tmp_path):
               "figures/fig1_roc_both_cohorts.pdf", "figures/fig0_participant_flow.pdf",
               "post_hoc/post_hoc_plan_frozen.json", "post_hoc/recalibration_table.csv",
               "post_hoc/post_hoc_plan_2_frozen.json", "post_hoc/hyperparameter_table.csv",
+              "post_hoc/post_hoc_plan_3_frozen.json", "post_hoc/independent_score_table.csv",
               "descriptive/spectra_by_group.csv", "descriptive/montage_targets.csv",
               "article/Fig1_study_design.pdf", "article/Fig1_study_design.svg", "article/Fig2_late_fusion.pdf",
               "article/Fig2_late_fusion.svg", "article/Fig5_RQ1_incremental_value.pdf",
               "article/Fig6_RQ2_confounding_by_design.pdf", "article/Fig7_RQ3_transportability.pdf",
               "article/Fig8_feature_consistency.pdf", "article/FigS1_montage_error.pdf",
               "article/FigS2_group_spectra.pdf", "article/FigS3_e_value.pdf", "article/FigS4_domain_shift.pdf",
-              "article/FigS5_hyperparameters.pdf", "article/supplementary_files/post_hoc_plan_2.json"):
+              "article/FigS5_hyperparameters.pdf", "article/supplementary_files/post_hoc_plan_2.json",
+              "article/supplementary_files/post_hoc_plan_3.json"):
         assert (out / f).exists(), f
     assert (out / "article" / "article_tables.docx").exists() or (out / "article" / "article_tables.html").exists()
     # the post hoc amendment leaves the pre-specified results untouched
     keys = json.loads((out / "results" / "key_results.json").read_text(encoding="utf-8"))
-    assert not any(v["notebook"] in ("09", "10", "11", "12") for v in keys.values())
+    assert not any(v["notebook"] in ("09", "10", "11", "12", "13") for v in keys.values())
     log = json.loads((out / "run_log.json").read_text(encoding="utf-8"))
     assert log["greek_labels_first_read"] >= log["plan_first_frozen_at"]
     verdicts = json.loads((out / "results" / "verdicts.json").read_text(encoding="utf-8"))

@@ -1,4 +1,4 @@
-"""Post hoc amendments (notebooks 09-11) and the article figures and tables (notebook 12)."""
+"""Post hoc amendments (notebooks 09-12) and the article figures and tables (notebook 13)."""
 import json
 import shutil
 from pathlib import Path
@@ -9,8 +9,9 @@ import pytest
 
 from eegad.article_tables import build_blocks, feature_definitions, write_docx, write_html
 from eegad.config import load_context
-from eegad.posthoc import (POST_HOC_PLAN_2, calibration_bins, calibration_metrics, freeze_post_hoc_plan, recalibrate_loo,
-                           recalibration_analysis, recalibration_table, wilson_interval)
+from eegad.posthoc import (POST_HOC_PLAN_2, POST_HOC_PLAN_3, calibration_bins, calibration_metrics, freeze_post_hoc_plan,
+                           independent_score_auc, independent_score_table, recalibrate_loo, recalibration_analysis,
+                           recalibration_table, wilson_interval)
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -58,7 +59,8 @@ def test_calibration_helpers():
 @pytest.fixture
 def repo_with_posthoc(tmp_path, monkeypatch):
     (tmp_path / "config").mkdir()
-    for f in ("analysis_plan.json", "post_hoc_plan.json", "post_hoc_plan_2.json", "ds004504_v1.0.9_manifest.json"):
+    for f in ("analysis_plan.json", "post_hoc_plan.json", "post_hoc_plan_2.json", "post_hoc_plan_3.json",
+              "ds004504_v1.0.9_manifest.json"):
         shutil.copy(REPO / "config" / f, tmp_path / "config" / f)
     for k, v in (("EEGAD_REPO_ROOT", tmp_path), ("EEGAD_BRAINLAT_DIR", tmp_path / "b"),
                  ("EEGAD_DS004504_DIR", tmp_path / "d"), ("EEGAD_OUTPUTS_DIR", tmp_path / "outputs")):
@@ -80,6 +82,39 @@ def test_post_hoc_plan_amends_the_frozen_plan_and_is_frozen(repo_with_posthoc):
     ph2, h2, _ = freeze_post_hoc_plan(ctx, POST_HOC_PLAN_2)            # amendment 2 is frozen in its own file
     assert ph2["amendment"] == 2 and h2 != h
     assert (repo_with_posthoc / "outputs" / "post_hoc" / "post_hoc_plan_2_frozen.json").exists()
+    ph3, h3, _ = freeze_post_hoc_plan(ctx, POST_HOC_PLAN_3)            # amendment 3 likewise
+    assert ph3["amendment"] == 3 and h3 not in (h, h2)
+    assert ph3["amends"]["plan_hash"] == ctx.plan_hash
+    assert (repo_with_posthoc / "outputs" / "post_hoc" / "post_hoc_plan_3_frozen.json").exists()
+
+
+def cohort_with_scores(n1=40, n0=40, seed=0):
+    """Age carries some signal; p_own and p_other carry more; one participant lacks the other-cohort score."""
+    rng = np.random.default_rng(seed)
+    y = np.r_[np.ones(n1), np.zeros(n0)].astype(int)
+    z = y + rng.normal(0, 0.8, len(y))
+    d = pd.DataFrame({"subject_id": [f"s{i:03d}" for i in range(len(y))], "y": y,
+                      "Age": 70 + 4 * y + rng.normal(0, 6, len(y)), "sex_fem": rng.integers(0, 2, len(y)),
+                      "p_own": 1 / (1 + np.exp(-z)), "p_other": 1 / (1 + np.exp(-(z + rng.normal(0, 0.5, len(y)))))})
+    d.loc[3, "p_other"] = np.nan
+    return d
+
+
+def test_independent_score_gain_on_the_same_participants():
+    from sklearn.metrics import roc_auc_score
+    d = cohort_with_scores()
+    res, subj = independent_score_auc(d, ["Age", "sex_fem"], n_boot=50, seed=1, label="test")
+    assert res["n"] == len(d) - 1 and len(subj) == res["n"]                 # complete cases, same for every model
+    t = d.dropna(subset=["p_other"])
+    assert np.isclose(res["auc"]["other-cohort score alone"][0], roc_auc_score(t["y"], t["p_other"]))
+    for k in ("demographics + own-cohort score", "demographics + other-cohort score"):
+        assert np.isclose(res["delta"][k][0], res["auc"][k][0] - res["auc"]["demographics"][0])
+        assert res["delta"][k][0] > 0                                        # informative scores add to age and sex
+    noise = d.assign(p_other=np.random.default_rng(5).uniform(0.05, 0.95, len(d)))
+    r0, _ = independent_score_auc(noise, ["Age", "sex_fem"], n_boot=50, seed=1)
+    assert r0["delta"]["demographics + other-cohort score"][0] < res["delta"]["demographics + other-cohort score"][0]
+    tab = independent_score_table({"a": res, "b": r0})
+    assert len(tab) == 8 and tab["ΔAUC vs demographics [95% CI]"].eq("").sum() == 4
 
 
 def test_article_tables_without_outputs(tmp_path):

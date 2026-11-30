@@ -1,0 +1,37 @@
+{
+  "amendment": 3,
+  "title": "Post hoc amendment 3: gain in AUC with an EEG score that never saw the participants",
+  "status": "post hoc: decided on 2026-11-30, after all results were seen, while checking the pipeline against the validity criteria of the AHEPA review (Miltiadous et al., 2026); outside the reading rules of the analysis plan; descriptive",
+  "amends": {
+    "file": "config/analysis_plan.json",
+    "plan_hash": "d694ec84c0e48616",
+    "note": "The analysis plan is not edited (its hash stays the same); this amendment has its own hash and is frozen by notebook 12 before it runs."
+  },
+  "written_on": "2026-11-30",
+  "rationale": "The planned gain in AUC (analysis plan, rq1.delta_auc) refits the stage-2 logistic model leaving one participant out, but the EEG scores of the other participants come from leave-one-subject-out Random Forests whose training included that participant. The left-out participant's EEG therefore reaches, indirectly, the model that scores them, which can favour the combined model. The inferential tests are not affected: the null bootstrap re-runs both stages, and the independent check uses the model trained on the other cohort. This amendment recomputes the descriptive gain with the score of the model trained on the other cohort (notebook 05), which never saw any participant of the target cohort. It was motivated by the method, not by the size of any result.",
+  "inputs": {
+    "participants and covariates": "outputs/derived/brainlat_subjects.csv, outputs/derived/greek_subjects.csv",
+    "own-cohort score (planned)": "outputs/predictions/oof_BrainLat_RF_11.csv, outputs/predictions/oof_Greek_RF_11.csv",
+    "other-cohort score": "outputs/predictions/transport_RQ3b.csv (BrainLat participants, Greek model), outputs/predictions/transport_RQ3a.csv (Greek participants, BrainLat model)",
+    "reproduction check": "outputs/tables/auc_by_model.csv (notebook 03)"
+  },
+  "methods": {
+    "participants": "complete cases on the cohort's covariates (as in the analysis plan), the own-cohort score and the other-cohort score: every model is evaluated on the same participants",
+    "models": {
+      "demographics": "covariates of the cohort (BrainLat: age, sex, education; Greek: age, sex)",
+      "demographics + own-cohort score": "as planned: logit of the out-of-fold P(AD); must reproduce notebook 03 when the participants are the same",
+      "demographics + other-cohort score": "logit of P(AD) from the frozen Random Forest trained on the other cohort",
+      "other-cohort score alone": "P(AD) of the frozen model, for reference (its AUC is the RQ3 AUC on these participants)"
+    },
+    "estimation": "leave-one-out balanced logistic regression at the participant level (eegad.models.loo_logistic: median imputation, standardisation and logistic regression fitted without the left-out participant), as in the analysis plan; logit with p clipped to [0.001, 0.999]",
+    "models_retrained": "none: the Random Forests of notebooks 02 and 05 are not refitted"
+  },
+  "metrics": {
+    "auc": "AUC with a 95% percentile interval from a bootstrap of the participants stratified by diagnosis",
+    "delta_auc": "AUC of each model with a score minus the AUC of the demographics, paired bootstrap on the same resamples",
+    "n_boot": 2000,
+    "seed": 42
+  },
+  "interpretation": "The other-cohort score is not the score tested in RQ1: it comes from a model trained on another continent, with another recording system. Its gain is a leakage-free check of the size of the planned gain, not a corrected version of it. A gain close to the planned one supports the descriptive numbers; a much smaller gain is reported as such.",
+  "reporting": "Labelled 'post hoc' wherever it appears (Methods, Results, Table S13). It records no key number and does not change any reading of RQ1-RQ3."
+}

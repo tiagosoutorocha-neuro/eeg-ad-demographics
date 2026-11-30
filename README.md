@@ -42,9 +42,10 @@ eeg-ad-demographics/
 │   ├── analysis_plan.json            # the frozen analysis plan (features, model, seeds, reading rules)
 │   ├── post_hoc_plan.json            # post hoc amendment 1 (notebook 09); does not edit the plan above
 │   ├── post_hoc_plan_2.json          # post hoc amendment 2 (notebooks 10 and 11)
+│   ├── post_hoc_plan_3.json          # post hoc amendment 3 (notebook 12)
 │   ├── paths.example.yaml            # copy to paths.yaml and set your data folders (paths.yaml is not tracked)
 │   └── ds004504_v1.0.9_manifest.json # size and SHA-256 of every ds004504 file used
-├── notebooks/                        # run in order, 00 -> 12
+├── notebooks/                        # run in order, 00 -> 13
 ├── src/eegad/                        # all analysis functions (the notebooks only call them)
 ├── scripts/
 │   ├── run_all.py                    # runs the notebooks without opening Jupyter
@@ -148,7 +149,8 @@ notebooks 03 and 06); leave it running overnight.
 | `09_post_hoc_recalibration` | *Post hoc* amendment 1: local recalibration of the transported models (Table S7) | about 1 min |
 | `10_post_hoc_hyperparameters` | *Post hoc* amendment 2A: the pipeline re-run with 10 Random Forest configurations (Table S11, Fig. S5) | 20–40 min |
 | `11_descriptive_spectra_and_montage` | Amendment 2B–C: group spectra (Fig. S2) and the montage error map (Fig. S1); reads the EEG again | 5–20 min |
-| `12_article_figures_and_tables` | Figures of the article at journal size and all its tables in one Word file | seconds |
+| `12_post_hoc_independent_score` | *Post hoc* amendment 3: gain in AUC over the demographics with the score of the model trained on the other cohort, which never saw the participants (Table S13) | about 1 min |
+| `13_article_figures_and_tables` | Figures of the article at journal size and all its tables in one Word file | seconds |
 
 Each notebook reads what the previous ones wrote in `outputs/`, so any notebook can be re-run on its own once the
 earlier ones have run. Long steps are cached (feature extraction, every LOSO, every null-bootstrap replicate):
@@ -172,11 +174,11 @@ because it then cannot stop early.
 | `preprint_package.zip` | Figures, aggregated tables, checklist and draft declarations for medRxiv |
 | `share.zip` | Aggregated results only, safe to share |
 | `reproduction_check.csv` | Comparison with the original run (notebook 08) |
-| `post_hoc/` | Post hoc amendments 1 and 2 (notebooks 09 and 10): frozen amendments, Tables S7 and S11, recalibrated predictions |
+| `post_hoc/` | Post hoc amendments 1–3 (notebooks 09, 10 and 12): frozen amendments, Tables S7, S11 and S13, recalibrated predictions (participant-level files stay local) |
 | `descriptive/` | Notebook 11: participant spectra (local only), group spectra (`spectra_by_group.csv`, shareable), montage geometry |
-| `article/Fig1`–`Fig8`, `FigS1`–`FigS5` | Figures of the article (notebook 12): PDF with embedded fonts and PNG at 300 dpi; Figs. 1 and 2 (schematics) also as SVG with editable text |
-| `article/article_tables.docx` | Every table of the article and supplement (Tables 1–5, S1–S12, TRIPOD+AI checklist) and draft figure legends, in one Word file; rewritten at every run |
-| `article/supplementary_files/` | The analysis plan and the two post hoc amendments (JSON), for the supplementary information |
+| `article/Fig1`–`Fig8`, `FigS1`–`FigS5` | Figures of the article (notebook 13): PDF with embedded fonts and PNG at 300 dpi; Figs. 1 and 2 (schematics) also as SVG with editable text |
+| `article/article_tables.docx` | Every table of the article and supplement (Tables 1–5, S1–S13, TRIPOD+AI checklist) and draft figure legends, in one Word file; rewritten at every run |
+| `article/supplementary_files/` | The analysis plan and the three post hoc amendments (JSON), for the supplementary information |
 
 ## Reproducibility and provenance
 
@@ -207,13 +209,19 @@ original outputs).
   Amendment 2 (`config/post_hoc_plan_2.json`, notebooks 10 and 11) works the same way: a hyperparameter grid that
   reports every configuration without choosing one (the frozen configuration must reproduce notebooks 02 and 05
   exactly), the group spectra of the harmonised EEG (the files are read again with the same preprocessing code as the
-  features) and the montage error map. Only group-level spectra go to the shareable file.
+  features) and the montage error map. Only group-level spectra go to the shareable file. Amendment 3
+  (`config/post_hoc_plan_3.json`, notebook 12) also works the same way. The planned gain in AUC (notebook 03) is
+  descriptive: when one participant is left out of the stage-2 logistic model, the other participants' EEG scores come
+  from leave-one-subject-out forests whose training included that participant. The amendment recomputes the gain with
+  the score of the frozen model trained on the other cohort, which never saw any participant of the target cohort. It
+  trains no model, and the planned model must reproduce notebook 03 on the same participants. The tests of RQ1 are not
+  affected: the null bootstrap re-runs both stages.
 
 ## Testing
 
 ```bash
 python -m pytest -m "not slow"     # unit tests (seconds)
-python -m pytest -m slow           # notebooks 00-12 on small synthetic data, quick mode (minutes)
+python -m pytest -m slow           # notebooks 00-13 on small synthetic data, quick mode (minutes)
 python scripts/make_synthetic.py ../eegad_synthetic --fdt   # synthetic BrainLat- and ds004504-like folders
 ```
 

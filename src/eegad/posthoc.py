@@ -4,7 +4,8 @@ Kept apart from the pre-specified analysis: it has its own plan (config/post_hoc
 the analysis plan it amends and is frozen in outputs/post_hoc/ before anything is computed; it only reads the
 predictions saved by notebook 05 and writes to outputs/post_hoc/. Nothing in outputs/results/ is touched, so the
 readings of RQ1-RQ3 and the reproduction check of notebook 08 do not change. Amendment 2 (notebooks 10 and
-11) uses the same freezing mechanism with config/post_hoc_plan_2.json.
+11) uses the same freezing mechanism with config/post_hoc_plan_2.json, and amendment 3 (notebook 12: the gain in AUC
+with an EEG score that never saw the participants) with config/post_hoc_plan_3.json.
 """
 from __future__ import annotations
 
@@ -17,10 +18,12 @@ import pandas as pd
 from sklearn.metrics import brier_score_loss, roc_auc_score
 
 from .config import plan_hash
-from .stats import logit_fit, safe_logit, sigmoid, threshold_metrics
+from .models import loo_logistic
+from .stats import auc_ci, delta_auc_boot, logit_fit, safe_logit, sigmoid, threshold_metrics
 
 POST_HOC_PLAN = Path("config") / "post_hoc_plan.json"          # amendment 1 (notebook 09)
 POST_HOC_PLAN_2 = Path("config") / "post_hoc_plan_2.json"      # amendment 2 (notebooks 10 and 11)
+POST_HOC_PLAN_3 = Path("config") / "post_hoc_plan_3.json"      # amendment 3 (notebook 12)
 METHODS = ("intercept_only", "intercept_and_slope")
 METHOD_LABELS = {"frozen": "Frozen model (no recalibration)",
                  "intercept_only": "Recalibrated: intercept only (post hoc)",
@@ -207,4 +210,57 @@ def recalibration_table(results: dict) -> pd.DataFrame:
                 "recalibration (whole target cohort)": ("—" if eq is None else
                                                         f"logit p' = {eq['a']:.2f} + {eq['b']:.2f} × logit p"),
             })
+    return pd.DataFrame(rows)
+
+
+# ---- amendment 3: gain in AUC with an EEG score that never saw the participants ---------------------------------
+INDEPENDENT_MODELS = ("demographics", "demographics + own-cohort score", "demographics + other-cohort score",
+                      "other-cohort score alone")
+INDEPENDENT_NOTE = (
+    "Post hoc amendment 3 (not pre-specified; descriptive). Leave-one-out balanced logistic models at the participant "
+    "level, all evaluated on the same participants (complete cases). Own-cohort score: the planned stage-2 model; when "
+    "participant i is left out, the other participants' scores come from leave-one-subject-out forests whose training "
+    "included i, which can favour this model. Other-cohort score: P(AD) of the Random Forest trained on the other "
+    "cohort (frozen, notebook 05), which never saw any participant of this cohort. ΔAUC: AUC minus that of the "
+    "demographics, 95% interval from {n_boot} paired bootstrap resamples stratified by diagnosis. The other-cohort "
+    "score is not the score tested in RQ1; its gain checks the size of the planned gain, it does not replace it.")
+
+
+def independent_score_auc(subj, covs, n_boot=2000, seed=42, label=""):
+    """AUC of the demographics, of the demographics + own-cohort LOSO score (as planned) and of the demographics +
+    the score of the model trained on the other cohort, on the same participants. `subj` has subject_id, y, the
+    covariates, p_own (out-of-fold P(AD), notebook 02) and p_other (transported P(AD), notebook 05).
+    Returns (result dict, subject-level predictions)."""
+    covs = list(covs)
+    t = subj.dropna(subset=covs + ["p_own", "p_other"]).reset_index(drop=True).copy()
+    t["own_logit"], t["other_logit"] = safe_logit(t["p_own"]), safe_logit(t["p_other"])
+    y = t["y"].to_numpy(int)
+    preds = {"demographics": loo_logistic(t, covs),
+             "demographics + own-cohort score": loo_logistic(t, covs + ["own_logit"]),
+             "demographics + other-cohort score": loo_logistic(t, covs + ["other_logit"]),
+             "other-cohort score alone": pd.DataFrame({"subject_id": t["subject_id"].to_numpy(), "y": y,
+                                                       "p": t["p_other"].to_numpy(float)})}
+    for d in preds.values():                                   # every model scores the same participants, same order
+        assert (d["subject_id"].to_numpy() == t["subject_id"].to_numpy()).all()
+    base = preds["demographics"]["p"].to_numpy(float)
+    res = {"label": label, "covariates": covs, "n": int(len(t)), "n_AD": int(y.sum()), "n_HC": int((1 - y).sum()),
+           "auc": {k: auc_ci(y, preds[k]["p"].to_numpy(float), n_boot, seed) for k in INDEPENDENT_MODELS},
+           "delta": {k: delta_auc_boot(y, preds[k]["p"].to_numpy(float), base, n_boot, seed)
+                     for k in ("demographics + own-cohort score", "demographics + other-cohort score")}}
+    out = t[["subject_id", "y"]].copy()
+    for k in INDEPENDENT_MODELS:
+        out["p_" + k.replace(" + ", "_plus_").replace(" ", "_").replace("-", "_")] = preds[k]["p"].to_numpy(float)
+    return res, out
+
+
+def independent_score_table(results: dict) -> pd.DataFrame:
+    """Table S13: one row per cohort and model."""
+    rows = []
+    for r in results.values():
+        for k in INDEPENDENT_MODELS:
+            a, lo, hi = r["auc"][k]
+            d = r["delta"].get(k)
+            rows.append({"cohort": r["label"], "n": f"{r['n']} ({r['n_AD']} AD, {r['n_HC']} HC)", "model": k,
+                         "AUC [95% CI]": f"{a:.3f} [{lo:.3f}, {hi:.3f}]",
+                         "ΔAUC vs demographics [95% CI]": "" if d is None else f"{d[0]:+.3f} [{d[1]:+.3f}, {d[2]:+.3f}]"})
     return pd.DataFrame(rows)
